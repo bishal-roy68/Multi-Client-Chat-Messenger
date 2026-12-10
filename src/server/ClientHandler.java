@@ -14,17 +14,17 @@ import java.time.format.DateTimeFormatter;
 
  public class ClientHandler extends Thread {
 
-    private Socket clientSocket;
-    private int clientId;
-    private PrintWriter out;
-    private String username; // default name if client does not send one
+     private Socket clientSocket;
+     private int clientId;
+     private PrintWriter out;
+     private String username; // default name if client does not send one
 
 
-    // setting up the socket for this client and saving its ID
-    public ClientHandler(Socket socket, int id) {
-        this.clientSocket = socket;
-        this.clientId = id;
-    }
+     // setting up the socket for this client and saving its ID
+     public ClientHandler(Socket socket, int id) {
+         this.clientSocket = socket;
+         this.clientId = id;
+     }
 
      private String getTime() {
          return LocalTime.now().format(DateTimeFormatter.ofPattern("hh:mm a"));
@@ -37,48 +37,44 @@ import java.time.format.DateTimeFormatter;
 
 
      @Override
-    public void run() {
-        try {
+     public void run() {
+         try {
 
-            // sending messages back to this client
-            out = new PrintWriter(clientSocket.getOutputStream(), true);
+             // sending messages back to this client
+             out = new PrintWriter(clientSocket.getOutputStream(), true);
 
-            // reading messages coming from the client
-            BufferedReader in = new BufferedReader(
-                    new InputStreamReader(clientSocket.getInputStream())
-            );
+             // reading messages coming from the client
+             BufferedReader in = new BufferedReader(
+                     new InputStreamReader(clientSocket.getInputStream())
+             );
 
-            // first message from client should be the username
-            username = in.readLine();
-            System.out.println("[" + getTime() + "] Client " + clientId + " joined as: " + username);
+             // first message from client should be the username
+             username = in.readLine();
+             System.out.println("[" + getTime() + "] Client " + clientId + " joined as: " + username);
 
-            // letting everyone know someone joined
-            broadcastToEveryone(" " + username + " joined the chat. ");
+             // letting everyone know someone joined
+             broadcastToEveryone("[System] " + username + " joined the chat.");             String message;
 
-            String message;
+             // reading all client messages
+             while ((message = in.readLine()) != null) {
 
-            // reading all client messages
-            while ((message = in.readLine()) != null) {
+                 // printing to server console
+                 System.out.println("[" + getTime() + "] " + username + ": " + message);
 
-                // printing to server console
-                System.out.println("[" + getTime() + "] " + username + ": " + message);
+                 // sending message to all users
+                 broadcastToOthers(username + ": " + message);
+             }
 
-                // sending message to all users
-                broadcastToEveryone(username + ": " + message);
+         } catch (Exception e) {
+             System.out.println("[" + getTime() + "] Client " + clientId + " (" + username + ") disconnected.");
+         } finally {
 
-            }
+             // remove them from the list
+             ChatServer.clientList.remove(this);
 
-        } catch (Exception e) {
-            System.out.println("[" + getTime() + "] Client " + clientId + " (" + username + ") disconnected.");
-        } finally {
-
-            // remove them from the list
-            ChatServer.clientList.remove(this);
-
-            // tell everyone someone left
-            broadcastToEveryone(" " + username + " left the chat - " + getTime());
-        }
-    }
+             // tell everyone someone left
+             broadcastToEveryone("[System] " + username + " left the chat.");         }
+     }
 
      // sending message to all clients
      private void broadcastToEveryone(String msg) {
@@ -88,8 +84,8 @@ import java.time.format.DateTimeFormatter;
              try {
                  handler.sendMessage(msg);
 
-                 // just printing this so we know the message actually reached the client
-                 System.out.println("[Delivered -> Client " + handler.clientId + "] " + msg);
+                 // logging the message sent to the client
+                 System.out.println("[Sent -> Client " + handler.clientId + "] " + msg);
 
              } catch (Exception ex) {
 
@@ -100,6 +96,24 @@ import java.time.format.DateTimeFormatter;
          }
 
          // clean broadcast log
+         System.out.println("[Broadcast] " + msg);
+     }
+
+     // sending chat messages to everyone except the sender
+     private void broadcastToOthers(String msg) {
+
+         for (ClientHandler handler : ChatServer.clientList.toArray(new ClientHandler[0])) {
+
+             if (handler != this) {
+                 try {
+                     handler.sendMessage(msg);
+
+                 } catch (Exception ex) {
+                     System.out.println("[Error] Could not send to Client " + handler.clientId);
+                 }
+             }
+         }
+
          System.out.println("[Broadcast] " + msg);
      }
  }

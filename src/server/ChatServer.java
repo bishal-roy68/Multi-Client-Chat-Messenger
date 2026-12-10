@@ -10,13 +10,13 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class ChatServer {
 
-    // list of all connected clients
-    public static ArrayList<ClientHandler> clientList = new ArrayList<>();
+    // thread-safe list of all connected clients
+    public static final CopyOnWriteArrayList<ClientHandler> clientList =
+            new CopyOnWriteArrayList<>();
 
     // counting clients for IDs
     public static int clientCount = 0;
