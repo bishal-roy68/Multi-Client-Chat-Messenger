@@ -1,0 +1,192 @@
+
+/* RoyChat V2.0 - Light Theme */
+
+/* main application */
+.root {
+    -fx-font-family: "System";
+    -fx-background-color: #FFFFFF;
+}
+
+/* sidebar */
+.sidebar {
+    -fx-background-color: #F1F5F9;
+}
+
+.app-name {
+    -fx-font-size: 26px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #2563EB;
+}
+
+.section-title {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #64748B;
+}
+
+.active-conversation {
+    -fx-background-color: #DBEAFE;
+    -fx-background-radius: 8;
+    -fx-padding: 12;
+    -fx-font-weight: bold;
+    -fx-text-fill: #2563EB;
+}
+
+/* user profile */
+.profile-name {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1E293B;
+}
+
+.secondary-text {
+    -fx-text-fill: #64748B;
+}
+
+/* chat header */
+.chat-header {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #E2E8F0;
+    -fx-border-width: 0 0 1 0;
+}
+
+.chat-title {
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #0F172A;
+}
+
+.chat-description {
+    -fx-font-size: 12px;
+    -fx-text-fill: #64748B;
+}
+
+/* chat message area */
+.message-area {
+    -fx-background-color: #FFFFFF;
+}
+
+.chat-scroll {
+    -fx-background: #FFFFFF;
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: transparent;
+}
+
+.chat-scroll > .viewport {
+    -fx-background-color: #FFFFFF;
+}
+
+/* incoming message */
+.incoming-bubble {
+    -fx-padding: 12 16;
+    -fx-background-color: #F1F5F9;
+    -fx-background-radius: 16 16 16 4;
+    -fx-text-fill: #1E293B;
+    -fx-font-size: 14px;
+}
+
+/* outgoing message */
+.outgoing-bubble {
+    -fx-padding: 12 16;
+    -fx-background-color: #2563EB;
+    -fx-background-radius: 16 16 4 16;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-size: 14px;
+}
+
+.sender-name {
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #475569;
+}
+
+.timestamp {
+    -fx-font-size: 10px;
+    -fx-text-fill: #64748B;
+}
+
+/* user avatar */
+.avatar {
+    -fx-background-color: #DBEAFE;
+    -fx-background-radius: 50;
+    -fx-text-fill: #2563EB;
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+}
+
+/* system notifications */
+.system-message {
+    -fx-padding: 6 14;
+    -fx-background-color: #F1F5F9;
+    -fx-background-radius: 20;
+    -fx-text-fill: #64748B;
+    -fx-font-size: 11px;
+}
+
+.date-banner {
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #64748B;
+}
+
+/* message input */
+.input-area {
+    -fx-background-color: #FFFFFF;
+}
+
+.message-input {
+    -fx-background-color: #F1F5F9;
+    -fx-background-radius: 10;
+    -fx-padding: 12;
+    -fx-font-size: 14px;
+    -fx-text-fill: #1E293B;
+    -fx-prompt-text-fill: #64748B;
+}
+
+/* send button */
+.send-button {
+    -fx-background-color: #2563EB;
+    -fx-text-fill: #FFFFFF;
+    -fx-background-radius: 10;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+
+.send-button:hover {
+    -fx-background-color: #1D4ED8;
+}
+
+/* theme toggle button */
+.theme-toggle {
+    -fx-background-color: #F1F5F9;
+    -fx-background-radius: 8;
+    -fx-text-fill: #475569;
+    -fx-padding: 8 14;
+    -fx-cursor: hand;
+}
+
+.theme-toggle:hover {
+    -fx-background-color: #E2E8F0;
+}
+
+/* bottom status bar */
+.status-bar {
+    -fx-background-color: #F8FAFC;
+    -fx-border-color: #E2E8F0;
+    -fx-border-width: 1 0 0 0;
+}
+
+.status-connected {
+    -fx-text-fill: #15803D;
+    -fx-font-size: 12px;
+}
+
+.status-disconnected {
+    -fx-text-fill: #DC2626;
+    -fx-font-size: 12px;
+}
+
+.status-connecting {
+    -fx-text-fill: #64748B;
+    -fx-font-size: 12px;
+}

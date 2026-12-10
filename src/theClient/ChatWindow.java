@@ -27,6 +27,7 @@ import javafx.scene.Scene;
 
 import javafx.scene.control.TextField;
 import javafx.scene.control.Button;
+import java.util.prefs.Preferences;
 
 // class for chat Window
 public class ChatWindow extends Application {
@@ -40,6 +41,14 @@ public class ChatWindow extends Application {
     private Label connectionStatus;
     private VBox onlineUsersBox;
 
+    // theme management
+    private Scene viewScence;
+    private Button themeToggleButton;
+    private boolean isDarkMode = false;
+
+    // storing user preferences
+    private final Preferences preferences =
+            Preferences.userNodeForPackage(ChatWindow.class);
     @Override
     public void start(Stage theStage) {
 
@@ -47,44 +56,25 @@ public class ChatWindow extends Application {
 // chat bubble container
         messageBox = new VBox(12);
         messageBox.setPadding(new Insets(20));
-        messageBox.setStyle("-fx-background-color: #FFFFFF;");
-
+        messageBox.getStyleClass().add("message-area");
 // scrollpane
         scrollPane = new ScrollPane(messageBox);
         scrollPane.setFitToWidth(true);
         scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scrollPane.setStyle(
-                "-fx-background: #FFFFFF;" +
-                        "-fx-background-color: #FFFFFF;" +
-                        "-fx-border-color: transparent;"
-        );
-
+        scrollPane.getStyleClass().add("chat-scroll");
 // message input field
         inputInField = new TextField();
         inputInField.setPromptText("Type a message...");
         inputInField.setPrefHeight(44);
-        inputInField.setStyle(
-                "-fx-background-color: #F1F5F9;" +
-                        "-fx-background-radius: 10;" +
-                        "-fx-padding: 12;" +
-                        "-fx-font-size: 14;"
-        );
-
+        inputInField.getStyleClass().add("message-input");
         Button sendtheButton = new Button("Send");
         sendtheButton.setPrefSize(85, 44);
-        sendtheButton.setStyle(
-                "-fx-background-color: #2563EB;" +
-                        "-fx-text-fill: white;" +
-                        "-fx-background-radius: 10;" +
-                        "-fx-font-weight: bold;" +
-                        "-fx-cursor: hand;"
-        );
-
+        sendtheButton.getStyleClass().add("send-button");
 // message input area
         HBox inputArea = new HBox(10, inputInField, sendtheButton);
         inputArea.setPadding(new Insets(15));
         inputArea.setAlignment(Pos.CENTER);
-        inputArea.setStyle("-fx-background-color: #FFFFFF;");
+        inputArea.getStyleClass().add("input-area");
 
         HBox.setHgrow(inputInField, Priority.ALWAYS);
 
@@ -93,7 +83,6 @@ public class ChatWindow extends Application {
 
 // main application layout
         BorderPane layout = new BorderPane();
-        layout.setStyle("-fx-background-color: #FFFFFF;");
 
 // chat section
         BorderPane chatSection = new BorderPane();
@@ -106,8 +95,14 @@ public class ChatWindow extends Application {
         layout.setCenter(chatSection);
         layout.setBottom(createStatusBar());
 
-// application window
-        Scene viewScence = new Scene(layout, 1000, 700);
+        // application window
+        viewScence = new Scene(layout, 1000, 700);
+
+// load the previously saved theme preference
+        isDarkMode = preferences.getBoolean("darkMode", false);
+
+// apply the saved theme
+        applyTheme();
 
         theStage.setTitle("RoyChat | Messenger");
         theStage.setMinWidth(750);
@@ -141,10 +136,8 @@ public class ChatWindow extends Application {
             // update the profile and connection status
             profileName.setText(username);
             connectionStatus.setText("● Connected to server");
-            connectionStatus.setStyle(
-                    "-fx-text-fill: #16A34A;" +
-                            "-fx-font-size: 12;"
-            );
+            connectionStatus.getStyleClass().remove("status-connecting");
+            connectionStatus.getStyleClass().add("status-connected");
 
             // Listen for message from server
             Thread listenTheThread = new Thread(() -> {
@@ -189,10 +182,10 @@ public class ChatWindow extends Application {
             System.out.println("Cannot connect... something is not right");
 
             connectionStatus.setText("● Connection failed");
-            connectionStatus.setStyle(
-                    "-fx-text-fill: #DC2626;" +
-                            "-fx-font-size: 12;"
+            connectionStatus.getStyleClass().removeAll(
+                    "status-connecting", "status-connected"
             );
+            connectionStatus.getStyleClass().add("status-disconnected");
 
             inputInField.setDisable(true);
             sendtheButton.setDisable(true);
@@ -206,44 +199,26 @@ public class ChatWindow extends Application {
         VBox sidebar = new VBox(18);
         sidebar.setPrefWidth(230);
         sidebar.setPadding(new Insets(20));
-        sidebar.setStyle("-fx-background-color: #F1F5F9;");
+        sidebar.getStyleClass().add("sidebar");
 
         Label appName = new Label("RoyChat");
-        appName.setStyle(
-                "-fx-font-size: 26;" +
-                        "-fx-font-weight: bold;" +
-                        "-fx-text-fill: #2563EB;"
-        );
+        appName.getStyleClass().add("app-name");
 
         Label conversations = new Label("CONVERSATIONS");
-        conversations.setStyle(
-                "-fx-font-size: 11;" +
-                        "-fx-font-weight: bold;" +
-                        "-fx-text-fill: #64748B;"
-        );
+        conversations.getStyleClass().add("section-title");
 
         Label generalChat = new Label("#  General Chat");
         generalChat.setMaxWidth(Double.MAX_VALUE);
-        generalChat.setStyle(
-                "-fx-background-color: #DBEAFE;" +
-                        "-fx-background-radius: 8;" +
-                        "-fx-padding: 12;" +
-                        "-fx-font-weight: bold;" +
-                        "-fx-text-fill: #2563EB;"
-        );
+        generalChat.getStyleClass().add("active-conversation");
 
         Label onlineTitle = new Label("ONLINE USERS");
-        onlineTitle.setStyle(
-                "-fx-font-size: 11;" +
-                        "-fx-font-weight: bold;" +
-                        "-fx-text-fill: #64748B;"
-        );
+        onlineTitle.getStyleClass().add("section-title");
 
         // online users will be implemented on Day 4
         onlineUsersBox = new VBox(10);
 
         Label placeholder = new Label("Coming soon");
-        placeholder.setStyle("-fx-text-fill: #64748B;");
+        placeholder.getStyleClass().add("secondary-text");
         onlineUsersBox.getChildren().add(placeholder);
 
         // pushes the profile section to the bottom
@@ -251,14 +226,10 @@ public class ChatWindow extends Application {
         VBox.setVgrow(spacer, Priority.ALWAYS);
 
         profileName = new Label("Guest");
-        profileName.setStyle(
-                "-fx-font-size: 14;" +
-                        "-fx-font-weight: bold;" +
-                        "-fx-text-fill: #1E293B;"
-        );
+        profileName.getStyleClass().add("profile-name");
 
         Label profileText = new Label("My profile");
-        profileText.setStyle("-fx-text-fill: #64748B;");
+        profileText.getStyleClass().add("secondary-text");
 
         VBox profileBox = new VBox(4, profileName, profileText);
 
@@ -279,65 +250,105 @@ public class ChatWindow extends Application {
     }
 
 
+
+
     // creating the chat header
-    private VBox createChatHeader() {
+    private HBox createChatHeader() {
 
         Label chatTitle = new Label("General Chat");
-        chatTitle.setStyle(
-                "-fx-font-size: 22;" +
-                        "-fx-font-weight: bold;" +
-                        "-fx-text-fill: #0F172A;"
-        );
+        chatTitle.getStyleClass().add("chat-title");
 
         Label chatDescription = new Label("Public conversation");
-        chatDescription.setStyle(
-                "-fx-font-size: 12;" +
-                        "-fx-text-fill: #64748B;"
+        chatDescription.getStyleClass().add("chat-description");
+
+        VBox titleBox = new VBox(5, chatTitle, chatDescription);
+
+        // pushes the theme button to the right
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        // light and dark mode toggle button
+        themeToggleButton = new Button("Dark Mode");
+        themeToggleButton.getStyleClass().add("theme-toggle");
+
+        themeToggleButton.setOnAction(e -> toggleTheme());
+
+        HBox header = new HBox(
+                15, titleBox, spacer, themeToggleButton
         );
 
-        VBox header = new VBox(5, chatTitle, chatDescription);
+        header.setAlignment(Pos.CENTER_LEFT);
         header.setPadding(new Insets(18, 20, 18, 20));
-
-        header.setStyle(
-                "-fx-background-color: #FFFFFF;" +
-                        "-fx-border-color: #E2E8F0;" +
-                        "-fx-border-width: 0 0 1 0;"
-        );
+        header.getStyleClass().add("chat-header");
 
         return header;
     }
+
+
 
 
     // creating the bottom status bar
     private HBox createStatusBar() {
 
         connectionStatus = new Label("Connecting to server...");
-        connectionStatus.setStyle(
-                "-fx-text-fill: #64748B;" +
-                        "-fx-font-size: 12;"
-        );
+        connectionStatus.getStyleClass().add("status-connecting");
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
         Label version = new Label("RoyChat V2.0");
-        version.setStyle(
-                "-fx-text-fill: #64748B;" +
-                        "-fx-font-size: 12;"
-        );
+        version.getStyleClass().add("secondary-text");
+        version.setStyle("-fx-font-size: 12;");
 
         HBox statusBar = new HBox(10, connectionStatus, spacer, version);
         statusBar.setAlignment(Pos.CENTER_LEFT);
         statusBar.setPadding(new Insets(8, 15, 8, 15));
-
-        statusBar.setStyle(
-                "-fx-background-color: #F8FAFC;" +
-                        "-fx-border-color: #E2E8F0;" +
-                        "-fx-border-width: 1 0 0 0;"
-        );
+        statusBar.getStyleClass().add("status-bar");
 
         return statusBar;
     }
+
+
+
+    // switching between light and dark mode
+    private void toggleTheme() {
+
+        isDarkMode = !isDarkMode;
+
+        // save the selected theme preference
+        preferences.putBoolean("darkMode", isDarkMode);
+
+        // apply the selected theme
+        applyTheme();
+    }
+
+    // applying the selected theme to the application
+    private void applyTheme() {
+
+        String themeFile;
+
+        if (isDarkMode) {
+
+            themeFile = "/css/dark-theme.css";
+            themeToggleButton.setText("Light Mode");
+
+        } else {
+
+            themeFile = "/css/light-theme.css";
+            themeToggleButton.setText("Dark Mode");
+        }
+
+        // remove the previous theme
+        viewScence.getStylesheets().clear();
+
+        // load the selected theme
+        viewScence.getStylesheets().add(
+                getClass().getResource(themeFile).toExternalForm()
+        );
+    }
+
+
+
 
 
 
@@ -348,12 +359,7 @@ public class ChatWindow extends Application {
                 .format(DateTimeFormatter.ofPattern("EEEE, MMMM d"));
 
         Label banner = new Label(dateText);
-
-        banner.setStyle(
-                "-fx-font-size: 12;" +
-                        "-fx-font-weight: bold;" +
-                        "-fx-text-fill: #64748B;"
-        );
+        banner.getStyleClass().add("date-banner");
 
         Separator leftLine = new Separator();
         Separator rightLine = new Separator();
@@ -365,9 +371,10 @@ public class ChatWindow extends Application {
         centerBox.setAlignment(Pos.CENTER);
         centerBox.setPadding(new Insets(10, 0, 15, 0));
 
-        // adding the banner before any chat messages
         messageBox.getChildren().add(centerBox);
     }
+
+
 
 
     // normal message bubble (right = mine, left = others)
@@ -402,10 +409,7 @@ public class ChatWindow extends Application {
         bubble.setMaxWidth(380);
 
         Label timestamp = new Label(time);
-        timestamp.setStyle(
-                "-fx-font-size: 10;" +
-                        "-fx-text-fill: #94A3B8;"
-        );
+        timestamp.getStyleClass().add("timestamp");
 
         VBox messageContent = new VBox(5);
 
@@ -415,13 +419,7 @@ public class ChatWindow extends Application {
         if (isMine) {
 
             // outgoing message
-            bubble.setStyle(
-                    "-fx-padding: 12 16;" +
-                            "-fx-background-color: #2563EB;" +
-                            "-fx-background-radius: 16 16 4 16;" +
-                            "-fx-text-fill: white;" +
-                            "-fx-font-size: 14;"
-            );
+            bubble.getStyleClass().add("outgoing-bubble");
 
             messageContent.setAlignment(Pos.CENTER_RIGHT);
             messageContent.getChildren().addAll(bubble, timestamp);
@@ -432,20 +430,10 @@ public class ChatWindow extends Application {
         } else {
 
             // incoming message
-            bubble.setStyle(
-                    "-fx-padding: 12 16;" +
-                            "-fx-background-color: #F1F5F9;" +
-                            "-fx-background-radius: 16 16 16 4;" +
-                            "-fx-text-fill: #1E293B;" +
-                            "-fx-font-size: 14;"
-            );
+            bubble.getStyleClass().add("incoming-bubble");
 
             Label senderName = new Label(sender);
-            senderName.setStyle(
-                    "-fx-font-size: 12;" +
-                            "-fx-font-weight: bold;" +
-                            "-fx-text-fill: #475569;"
-            );
+            senderName.getStyleClass().add("sender-name");
 
             // create an avatar using the sender's first initial
             String initial = sender.isBlank()
@@ -456,14 +444,7 @@ public class ChatWindow extends Application {
             avatar.setMinSize(36, 36);
             avatar.setMaxSize(36, 36);
             avatar.setAlignment(Pos.CENTER);
-
-            avatar.setStyle(
-                    "-fx-background-color: #DBEAFE;" +
-                            "-fx-background-radius: 50;" +
-                            "-fx-text-fill: #2563EB;" +
-                            "-fx-font-size: 15;" +
-                            "-fx-font-weight: bold;"
-            );
+            avatar.getStyleClass().add("avatar");
 
             messageContent.setAlignment(Pos.CENTER_LEFT);
             messageContent.getChildren().addAll(
@@ -480,7 +461,9 @@ public class ChatWindow extends Application {
     }
 
 
-    // system/delivered messages - centered
+
+
+    // system messages - centered
     private void addCenterMessage(String text) {
 
         // remove the system prefix from the displayed message
@@ -491,14 +474,7 @@ public class ChatWindow extends Application {
         Label msg = new Label(text);
         msg.setWrapText(true);
         msg.setMaxWidth(400);
-
-        msg.setStyle(
-                "-fx-padding: 6 14;" +
-                        "-fx-background-color: #F1F5F9;" +
-                        "-fx-background-radius: 20;" +
-                        "-fx-text-fill: #64748B;" +
-                        "-fx-font-size: 11;"
-        );
+        msg.getStyleClass().add("system-message");
 
         HBox box = new HBox(msg);
         box.setAlignment(Pos.CENTER);
@@ -506,6 +482,7 @@ public class ChatWindow extends Application {
 
         messageBox.getChildren().add(box);
     }
+
 
     // lunch the javafx app...
     public static void main(String[] args) {
