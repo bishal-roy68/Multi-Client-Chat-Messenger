@@ -19,6 +19,8 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.Socket;
+import java.net.InetSocketAddress;
+import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -31,15 +33,38 @@ import java.util.prefs.Preferences;
 
 // class for chat Window
 public class ChatWindow extends Application {
+
     private VBox messageBox;
     private TextField inputInField;
-    private PrintWriter out;
     private ScrollPane scrollPane;
+    private Button sendtheButton;
+
+    // network connection management
+    private volatile Socket clientSocket;
+    private volatile Socket pendingSocket;
+    private PrintWriter out;
+    private Thread listenerThread;
+
+    // application shutdown management
+    private volatile boolean isShuttingDown = false;
+    private final Object connectionLock = new Object();
+
+    // server configuration
+    private static final String SERVER_HOST = "localhost";
+    private static final int SERVER_PORT = 1234;
+    private static final int CONNECTION_TIMEOUT = 5000;
+
+    // connection state
+    private boolean isConnected = false;
+    private boolean isConnecting = false;
+    private String requestedUsername = "Anonymous user";
+
 
     // new UI components for V2.0
     private Label profileName;
     private Label connectionStatus;
     private VBox onlineUsersBox;
+    private Button reconnectButton;
 
     // online user management
     private Label onlineCount;
@@ -71,7 +96,7 @@ public class ChatWindow extends Application {
         inputInField.setPromptText("Type a message...");
         inputInField.setPrefHeight(44);
         inputInField.getStyleClass().add("message-input");
-        Button sendtheButton = new Button("Send");
+        sendtheButton = new Button("Send");
         sendtheButton.setPrefSize(85, 44);
         sendtheButton.getStyleClass().add("send-button");
 // message input area
@@ -118,130 +143,519 @@ public class ChatWindow extends Application {
         addDateBanner(); // date and time banner
 
 
-        //connect to server
-        try {
-            // local host and connect the server
-            Socket newSock = new Socket("localhost", 1234);
-            out = new PrintWriter(newSock.getOutputStream(), true);
 
-            BufferedReader inFromServer = new BufferedReader(
-                    new InputStreamReader(newSock.getInputStream()));
+// disable messaging until connected
+        inputInField.setDisable(true);
+        sendtheButton.setDisable(true);
 
-            // it will pop dialog box before starting the chatWindow
-            TextInputDialog newMessageDialogBox = new TextInputDialog();
-            newMessageDialogBox.setTitle("Welcome to RoyChat");
-            newMessageDialogBox.setHeaderText("Connect. Chat. Stay Connected.");
-            newMessageDialogBox.setContentText("Enter your username:");
+// connect the Send button to the new method
+        sendtheButton.setOnAction(e -> sendMessage());
 
-            String username;
-                    username = newMessageDialogBox.showAndWait().orElse("Anonymous user");
-            currentUsername = username;
-            out.println(username);
+// display the username dialog
+        TextInputDialog newMessageDialogBox = new TextInputDialog();
 
-            // update the profile and connection status
-            profileName.setText(username);
-            connectionStatus.setText("● Connected to server");
-            connectionStatus.getStyleClass().remove("status-connecting");
-            connectionStatus.getStyleClass().add("status-connected");
+        newMessageDialogBox.setTitle("Welcome to RoyChat");
+
+        newMessageDialogBox.setHeaderText(
+                "Connect. Chat. Stay Connected."
+        );
+
+        newMessageDialogBox.setContentText(
+                "Enter your username:"
+        );
+
+// remember the requested username
+        requestedUsername = newMessageDialogBox
+                .showAndWait()
+                .orElse("Anonymous user")
+                .trim();
+
+// prevent an empty username
+        if (requestedUsername.isBlank()) {
+            requestedUsername = "Anonymous user";
+        }
+
+// update the initial profile
+        currentUsername = requestedUsername;
+        profileName.setText(requestedUsername);
+
+// establish the server connection
+        connectToServer();
 
 
-// Listen for messages from the server
-            Thread listenTheThread = new Thread(() -> {
 
-                try {
+    }
 
-                    String serverMessage;
 
-                    while ((serverMessage = inFromServer.readLine()) != null) {
+    // establishing a connection to the server
+    private void connectToServer() {
 
-                        // receive the assigned username from the server
-                        if (serverMessage.startsWith("[NAME]")) {
+        // prevent multiple connection attempts
+        if (isConnected || isConnecting || isShuttingDown) {
+            return;
+        }
 
-                            String assignedName = serverMessage
-                                    .substring("[NAME]".length());
+        isConnecting = true;
 
-                            Platform.runLater(() -> {
-                                currentUsername = assignedName;
-                                profileName.setText(assignedName);
-                            });
+        inputInField.setPromptText("Connecting to server...");
 
-                            continue;
+        // update the connection status
+        connectionStatus.setText("● Connecting to server...");
+        connectionStatus.getStyleClass().removeAll(
+                "status-connected",
+                "status-disconnected",
+                "status-connecting"
+        );
+        connectionStatus.getStyleClass().add("status-connecting");
+
+        // disable messaging while connecting
+        inputInField.setDisable(true);
+        sendtheButton.setDisable(true);
+
+        if (reconnectButton != null) {
+            reconnectButton.setDisable(true);
+        }
+
+        // establish the connection on a background thread
+        Thread connectionThread = new Thread(() -> {
+
+            Socket newSocket = new Socket();
+
+            // track the socket during the connection attempt
+            synchronized (connectionLock) {
+
+                if (isShuttingDown) {
+                    closeSocket(newSocket);
+                    return;
+                }
+
+                pendingSocket = newSocket;
+            }
+
+            try {
+
+                // connect with a five-second timeout
+                newSocket.connect(
+                        new InetSocketAddress(SERVER_HOST, SERVER_PORT),
+                        CONNECTION_TIMEOUT
+                );
+
+                // wait up to ten seconds for registration confirmation
+                newSocket.setSoTimeout(10000);
+
+                PrintWriter newOut = new PrintWriter(
+                        newSocket.getOutputStream(), true
+                );
+
+                BufferedReader newReader = new BufferedReader(
+                        new InputStreamReader(
+                                newSocket.getInputStream()
+                        )
+                );
+
+                // register the username with the server
+                newOut.println(requestedUsername);
+
+                if (newOut.checkError()) {
+                    throw new IOException("Username registration failed");
+                }
+
+                // update the application on the JavaFX thread
+
+                Platform.runLater(() -> {
+
+                    synchronized (connectionLock) {
+
+                        // ignore connections completed during shutdown
+                        if (isShuttingDown) {
+                            closeSocket(newSocket);
+                            return;
                         }
 
-                        // receive the updated online user list
-                        if (serverMessage.startsWith("[USERS]")) {
+                        pendingSocket = null;
+                        clientSocket = newSocket;
+                        out = newOut;
+                    }
 
-                            String users = serverMessage
-                                    .substring("[USERS]".length());
+                    // wait for server registration confirmation
+                    listenForMessages(newReader);
 
-                            Platform.runLater(() -> updateOnlineUsers(users));
+                });
 
-                            continue;
-                        }
 
-                        // add timestamp to normal and system messages
-                        String timeNow = LocalTime.now()
-                                .format(DateTimeFormatter.ofPattern("hh:mm a"));
+            } catch (IOException ex) {
 
-                        String msgWithTime =
-                                serverMessage + "  (" + timeNow + ")";
+                // close the unsuccessful connection
+                closeSocket(newSocket);
 
-                        // center system/delivered messages
-                        if (serverMessage.startsWith("[System]")
-                                || serverMessage.startsWith("[Delivered")) {
+                synchronized (connectionLock) {
+                    if (pendingSocket == newSocket) {
+                        pendingSocket = null;
+                    }
+                }
 
-                            Platform.runLater(
-                                    () -> addCenterMessage(msgWithTime)
+                Platform.runLater(() -> {
+
+                    // ignore connection failures during shutdown
+                    if (isShuttingDown) {
+                        return;
+                    }
+
+                    isConnecting = false;
+                    isConnected = false;
+
+                    connectionStatus.setText("● Connection failed");
+                    connectionStatus.getStyleClass().removeAll(
+                            "status-connecting",
+                            "status-connected"
+                    );
+                    connectionStatus.getStyleClass().add(
+                            "status-disconnected"
+                    );
+
+                    inputInField.setDisable(true);
+                    sendtheButton.setDisable(true);
+
+                    updateOnlineUsers("");
+
+                    inputInField.setPromptText("Disconnected from server");
+
+                    if (reconnectButton != null) {
+                        reconnectButton.setDisable(false);
+                    }
+
+                    addCenterMessage(
+                            "[System] Unable to connect to the server."
+                    );
+                });
+
+                System.out.println(
+                        "Connection failed: " + ex.getMessage()
+                );
+            }
+        });
+
+        connectionThread.setName("RoyChat-Connection");
+        connectionThread.setDaemon(true);
+        connectionThread.start();
+    }
+
+
+    // listening for incoming messages from the server
+    private void listenForMessages(BufferedReader reader) {
+
+        // remember the socket associated with this listener
+        Socket activeSocket = clientSocket;
+
+        listenerThread = new Thread(() -> {
+
+            try {
+
+                String serverMessage;
+
+                while ((serverMessage = reader.readLine()) != null) {
+
+                    // receive the assigned username
+                    if (serverMessage.startsWith("[NAME]")) {
+
+                        // remove the read timeout after successful registration
+                        activeSocket.setSoTimeout(0);
+
+                        String assignedName = serverMessage
+                                .substring("[NAME]".length());
+
+                        Platform.runLater(() -> {
+
+                            if (clientSocket != activeSocket) {
+                                return;
+                            }
+
+                            currentUsername = assignedName;
+                            profileName.setText(assignedName);
+
+// confirm successful server registration
+                            isConnecting = false;
+                            isConnected = true;
+
+                            // disable reconnection while connected
+                            if (reconnectButton != null) {
+                                reconnectButton.setDisable(true);
+                            }
+
+// update connection status
+                            connectionStatus.setText("● Connected to server");
+
+                            connectionStatus.getStyleClass().removeAll(
+                                    "status-connecting",
+                                    "status-disconnected",
+                                    "status-connected"
                             );
+
+                            connectionStatus.getStyleClass().add(
+                                    "status-connected"
+                            );
+
+// enable messaging
+                            inputInField.setDisable(false);
+                            sendtheButton.setDisable(false);
+
+                            inputInField.setPromptText("Type a message...");
+
+                            inputInField.requestFocus();
+
+                        });
+
+                        continue;
+                    }
+
+                    // receive the updated online user list
+                    if (serverMessage.startsWith("[USERS]")) {
+
+                        String users = serverMessage
+                                .substring("[USERS]".length());
+
+                        Platform.runLater(() -> {
+
+                            if (clientSocket == activeSocket) {
+                                updateOnlineUsers(users);
+                            }
+                        });
+
+                        continue;
+                    }
+
+                    // add timestamp to incoming messages
+                    String timeNow = LocalTime.now()
+                            .format(DateTimeFormatter.ofPattern("hh:mm a"));
+
+                    String msgWithTime =
+                            serverMessage + "  (" + timeNow + ")";
+
+                    boolean isSystemMessage =
+                            serverMessage.startsWith("[System]")
+                                    || serverMessage.startsWith("[Delivered");
+
+                    Platform.runLater(() -> {
+
+                        if (clientSocket != activeSocket) {
+                            return;
+                        }
+
+                        if (isSystemMessage) {
+
+                            addCenterMessage(msgWithTime);
 
                         } else {
 
-                            // normal messages go left side
-                            Platform.runLater(
-                                    () -> addTheMessage(msgWithTime, false)
-                            );
+                            addTheMessage(msgWithTime, false);
                         }
+                    });
+                }
+
+            } catch (IOException ex) {
+
+                System.out.println(
+                        "Connection interrupted: " + ex.getMessage()
+                );
+
+            } finally {
+
+                // handle both normal and unexpected disconnections
+                Platform.runLater(() -> {
+
+                    if (clientSocket == activeSocket) {
+
+                        handleDisconnection(
+                                "Connection to the server was lost."
+                        );
                     }
+                });
+            }
 
-                } catch (Exception ex) {
+        });
 
-                    System.out.println("Disconnected...");
-                }
-            });
+        listenerThread.setName("RoyChat-MessageListener");
+        listenerThread.setDaemon(true);
+        listenerThread.start();
+    }
 
 
 
+    // handling a lost server connection
+    private void handleDisconnection(String reason) {
 
-            // after clicking send -- it will print
-            sendtheButton.setOnAction(e -> {
-                String messageFor = inputInField.getText();
-                if(!messageFor.isEmpty()){
-                    addTheMessage("Me: " + messageFor, true);
-                    out.println(messageFor);
+        // prevent duplicate disconnection notifications
+        if (isShuttingDown || (!isConnected && !isConnecting)) {
+            return;
+        }
 
-                    System.out.println("Sent: " + messageFor);
-                    inputInField.clear();
-                }
-            });
+        isConnected = false;
+        isConnecting = false;
 
-            // thread
-            listenTheThread.setDaemon(true);
-            listenTheThread.start();
+        // close the existing socket
+        Socket oldSocket = clientSocket;
 
-        } catch (Exception e) {
-            System.out.println("Cannot connect... something is not right");
+        clientSocket = null;
+        out = null;
 
-            connectionStatus.setText("● Connection failed");
-            connectionStatus.getStyleClass().removeAll(
-                    "status-connecting", "status-connected"
+        closeSocket(oldSocket);
+
+        // update the connection status
+        connectionStatus.setText("● Disconnected from server");
+
+        connectionStatus.getStyleClass().removeAll(
+                "status-connected",
+                "status-connecting",
+                "status-disconnected"
+        );
+
+        connectionStatus.getStyleClass().add(
+                "status-disconnected"
+        );
+
+        // disable messaging
+        inputInField.setDisable(true);
+        sendtheButton.setDisable(true);
+
+        inputInField.setPromptText("Disconnected from server");
+
+        // clear outdated online users
+        updateOnlineUsers("");
+
+        // enable reconnection when the button is available
+        if (reconnectButton != null) {
+            reconnectButton.setDisable(false);
+        }
+
+        // display a notification inside the conversation
+        String timeNow = LocalTime.now()
+                .format(DateTimeFormatter.ofPattern("hh:mm a"));
+
+        addCenterMessage(
+                "[System] " + reason + "  (" + timeNow + ")"
+        );
+    }
+
+
+    // sending an outgoing message to the server
+    private void sendMessage() {
+
+        // prevent sending while disconnected
+        if (!isConnected || out == null) {
+            return;
+        }
+
+        String messageFor = inputInField.getText().trim();
+
+        // prevent empty messages
+        if (messageFor.isEmpty()) {
+            return;
+        }
+
+        // send the message to the server
+        out.println(messageFor);
+
+        // check whether the socket write failed
+        if (out.checkError()) {
+
+            handleDisconnection(
+                    "Unable to send message. Connection lost."
             );
-            connectionStatus.getStyleClass().add("status-disconnected");
 
-            inputInField.setDisable(true);
-            sendtheButton.setDisable(true);
+            return;
+        }
+
+        // display the outgoing message
+        addTheMessage("Me: " + messageFor, true);
+
+        System.out.println("Sent: " + messageFor);
+
+        // clear the input field
+        inputInField.clear();
+
+        // return focus to the input field
+        inputInField.requestFocus();
+    }
+
+
+    // reconnecting to the server
+    private void reconnectToServer() {
+
+        // prevent unnecessary connection attempts
+        if (isConnected || isConnecting) {
+            return;
+        }
+
+        // disable the reconnect button during the attempt
+        reconnectButton.setDisable(true);
+
+        // notify the user
+        String timeNow = LocalTime.now()
+                .format(DateTimeFormatter.ofPattern("hh:mm a"));
+
+        addCenterMessage(
+                "[System] Attempting to reconnect...  ("
+                        + timeNow + ")"
+        );
+
+        // establish a new server connection
+        connectToServer();
+    }
+
+
+    // safely closing a network socket
+    private void closeSocket(Socket socket) {
+
+        if (socket == null) {
+            return;
+        }
+
+        try {
+
+            socket.close();
+
+        } catch (IOException ex) {
+
+            System.out.println(
+                    "Socket cleanup failed: " + ex.getMessage()
+            );
         }
     }
 
+
+    // releasing resources when the application closes
+    @Override
+    public void stop() {
+
+        Socket activeSocket;
+        Socket connectingSocket;
+
+        synchronized (connectionLock) {
+
+            isShuttingDown = true;
+            isConnected = false;
+            isConnecting = false;
+
+            activeSocket = clientSocket;
+            connectingSocket = pendingSocket;
+
+            clientSocket = null;
+            pendingSocket = null;
+            out = null;
+        }
+
+        // close the active and pending connections
+        closeSocket(activeSocket);
+        closeSocket(connectingSocket);
+
+        // interrupt the background listener
+        if (listenerThread != null) {
+            listenerThread.interrupt();
+            listenerThread = null;
+        }
+
+        System.out.println("RoyChat closed successfully.");
+    }
 
 
     // creating the left sidebar
@@ -439,6 +853,16 @@ public class ChatWindow extends Application {
         connectionStatus = new Label("Connecting to server...");
         connectionStatus.getStyleClass().add("status-connecting");
 
+        // reconnect button
+        reconnectButton = new Button("Reconnect");
+        reconnectButton.getStyleClass().add("reconnect-button");
+
+// disable reconnection until needed
+        reconnectButton.setDisable(true);
+
+// reconnect to the server when clicked
+        reconnectButton.setOnAction(e -> reconnectToServer());
+
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
@@ -446,7 +870,10 @@ public class ChatWindow extends Application {
         version.getStyleClass().add("secondary-text");
         version.setStyle("-fx-font-size: 12;");
 
-        HBox statusBar = new HBox(10, connectionStatus, spacer, version);
+        HBox statusBar = new HBox(
+                10, connectionStatus, reconnectButton, spacer, version
+        );
+
         statusBar.setAlignment(Pos.CENTER_LEFT);
         statusBar.setPadding(new Insets(8, 15, 8, 15));
         statusBar.getStyleClass().add("status-bar");

@@ -233,3 +233,25 @@
     -fx-background-color: #22C55E;
     -fx-background-radius: 50;
 }
+
+
+/* reconnect button */
+.reconnect-button {
+    -fx-background-color: #1E3A5F;
+    -fx-text-fill: #93C5FD;
+    -fx-background-radius: 6;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-padding: 6 12;
+    -fx-cursor: hand;
+}
+
+.reconnect-button:hover {
+    -fx-background-color: #1D4ED8;
+    -fx-text-fill: #FFFFFF;
+}
+
+.reconnect-button:disabled {
+    -fx-opacity: 0.4;
+    -fx-cursor: default;
+}

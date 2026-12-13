@@ -8,6 +8,7 @@ package server;
 
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.io.IOException;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -55,8 +56,19 @@ public class ChatServer {
                 handler.start();
             }
 
-        } catch (Exception e) {
-            System.out.println("[ERROR] Something went wrong on server.");
+        } catch (IOException ex) {
+
+            System.out.println(
+                    "[ERROR] Server connection error: "
+                            + ex.getMessage()
+            );
+
+        } catch (Exception ex) {
+
+            System.out.println(
+                    "[ERROR] Unexpected server error: "
+                            + ex.getMessage()
+            );
         }
     }
 }

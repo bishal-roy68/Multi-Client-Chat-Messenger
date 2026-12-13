@@ -10,16 +10,21 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
+import java.io.IOException;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.StringJoiner;
 
 public class ClientHandler extends Thread {
 
-    private Socket clientSocket;
-    private int clientId;
+    private final Socket clientSocket;
+    private final int clientId;
     private PrintWriter out;
     private String username;
+
+    // maximum time allowed for username registration
+    private static final int REGISTRATION_TIMEOUT = 10000;
 
     // tracks whether this client has successfully joined
     private boolean registered = false;
@@ -35,12 +40,43 @@ public class ClientHandler extends Thread {
                 .format(DateTimeFormatter.ofPattern("hh:mm a"));
     }
 
+
     // sending to only one client
-    public void sendMessage(String msg) {
-        if (out != null) {
-            out.println(msg);
+    public synchronized void sendMessage(String msg)
+            throws IOException {
+
+        // verify that the connection is available
+        if (out == null || clientSocket.isClosed()) {
+            throw new IOException("Client connection unavailable");
+        }
+
+        // send the message
+        out.println(msg);
+
+        // detect failed socket writes
+        if (out.checkError()) {
+            throw new IOException("Failed to send message");
         }
     }
+
+
+
+    // safely closing the client connection
+    private void closeConnection() {
+
+        try {
+
+            clientSocket.close();
+
+        } catch (IOException ex) {
+
+            System.out.println(
+                    "[Error] Could not close Client "
+                            + clientId + ": " + ex.getMessage()
+            );
+        }
+    }
+
 
     // getting the username of this client
     public String getUsername() {
@@ -88,6 +124,9 @@ public class ClientHandler extends Thread {
 
         try {
 
+            // limit how long an unregistered client can remain connected
+            clientSocket.setSoTimeout(REGISTRATION_TIMEOUT);
+
             // sending messages back to this client
             out = new PrintWriter(
                     clientSocket.getOutputStream(), true
@@ -107,6 +146,9 @@ public class ClientHandler extends Thread {
             if (requestedName == null) {
                 return;
             }
+
+            // remove the read timeout after username submission
+            clientSocket.setSoTimeout(0);
 
             // register the client after username setup
             synchronized (ChatServer.presenceLock) {
@@ -149,15 +191,33 @@ public class ClientHandler extends Thread {
                 broadcastToOthers(username + ": " + message);
             }
 
-        } catch (Exception e) {
+
+        } catch (SocketTimeoutException ex) {
+
+            System.out.println(
+                    "[" + getTime() + "] Client "
+                            + clientId
+                            + " registration timed out."
+            );
+
+        } catch (IOException ex) {
 
             System.out.println(
                     "[" + getTime() + "] Client "
                             + clientId + " (" + username
-                            + ") disconnected."
+                            + ") connection closed: "
+                            + ex.getMessage()
+            );
+
+        } catch (Exception ex) {
+
+            System.out.println(
+                    "[" + getTime() + "] Unexpected error for Client "
+                            + clientId + ": " + ex.getMessage()
             );
 
         } finally {
+
 
             synchronized (ChatServer.presenceLock) {
 
@@ -178,13 +238,7 @@ public class ClientHandler extends Thread {
             }
 
             // close the client socket
-            try {
-                clientSocket.close();
-            } catch (Exception e) {
-                System.out.println(
-                        "[Error] Could not close Client " + clientId
-                );
-            }
+            closeConnection();
         }
     }
 
@@ -205,6 +259,7 @@ public class ClientHandler extends Thread {
         );
     }
 
+
     // sending message to all clients
     private void broadcastToEveryone(String msg) {
 
@@ -219,17 +274,23 @@ public class ClientHandler extends Thread {
                                 + handler.clientId + "] " + msg
                 );
 
-            } catch (Exception ex) {
+            } catch (IOException ex) {
 
                 System.out.println(
                         "[Error] Could not send to Client "
                                 + handler.clientId
+                                + ": " + ex.getMessage()
                 );
+
+                // close the failed connection
+                handler.closeConnection();
             }
         }
 
         System.out.println("[Broadcast] " + msg);
     }
+
+
 
     // sending chat messages to everyone except the sender
     private void broadcastToOthers(String msg) {
@@ -242,16 +303,21 @@ public class ClientHandler extends Thread {
 
                     handler.sendMessage(msg);
 
-                } catch (Exception ex) {
+                } catch (IOException ex) {
 
                     System.out.println(
                             "[Error] Could not send to Client "
                                     + handler.clientId
+                                    + ": " + ex.getMessage()
                     );
+
+                    // close the failed connection
+                    handler.closeConnection();
                 }
             }
         }
 
         System.out.println("[Broadcast] " + msg);
     }
+
 }
