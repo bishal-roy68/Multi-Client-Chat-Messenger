@@ -21,6 +21,9 @@ public class ChatServer {
     // counting clients for IDs
     public static int clientCount = 0;
 
+    // synchronizing user registration and presence updates
+    public static final Object presenceLock = new Object();
+
     // just making time format for logs
     static String getTime() {
         return LocalTime.now().format(DateTimeFormatter.ofPattern("hh:mm a"));
@@ -47,10 +50,8 @@ public class ChatServer {
                 //making a handler for this client
                 ClientHandler handler = new ClientHandler(theClient, clientCount);
 
-                // save to list
-                clientList.add(handler);
-
                 // starting thread for this client
+                // the handler will register after receiving the username
                 handler.start();
             }
 

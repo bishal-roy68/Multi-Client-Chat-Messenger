@@ -191,3 +191,45 @@
     -fx-text-fill: #94A3B8;
     -fx-font-size: 12px;
 }
+
+
+
+/* online users section */
+.online-count {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #4ADE80;
+}
+
+/* individual online user row */
+.online-user-row {
+    -fx-padding: 6 8;
+    -fx-background-radius: 8;
+    -fx-background-color: transparent;
+}
+
+.online-user-row:hover {
+    -fx-background-color: #334155;
+}
+
+/* online user avatar */
+.online-avatar {
+    -fx-background-color: #1E3A5F;
+    -fx-background-radius: 50;
+    -fx-text-fill: #93C5FD;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}
+
+/* online username */
+.online-username {
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #E2E8F0;
+}
+
+/* green online status indicator */
+.online-indicator {
+    -fx-background-color: #22C55E;
+    -fx-background-radius: 50;
+}

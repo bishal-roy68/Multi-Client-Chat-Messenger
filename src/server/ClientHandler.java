@@ -1,119 +1,257 @@
- /*
+
+/*
  * Final day updated the code from Bishal
  Reference: used partial code idea from textbook...
  * */
 
 package server;
+
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.Socket;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.StringJoiner;
 
+public class ClientHandler extends Thread {
 
- public class ClientHandler extends Thread {
+    private Socket clientSocket;
+    private int clientId;
+    private PrintWriter out;
+    private String username;
 
-     private Socket clientSocket;
-     private int clientId;
-     private PrintWriter out;
-     private String username; // default name if client does not send one
+    // tracks whether this client has successfully joined
+    private boolean registered = false;
 
+    // setting up the socket for this client and saving its ID
+    public ClientHandler(Socket socket, int id) {
+        this.clientSocket = socket;
+        this.clientId = id;
+    }
 
-     // setting up the socket for this client and saving its ID
-     public ClientHandler(Socket socket, int id) {
-         this.clientSocket = socket;
-         this.clientId = id;
-     }
+    private String getTime() {
+        return LocalTime.now()
+                .format(DateTimeFormatter.ofPattern("hh:mm a"));
+    }
 
-     private String getTime() {
-         return LocalTime.now().format(DateTimeFormatter.ofPattern("hh:mm a"));
-     }
+    // sending to only one client
+    public void sendMessage(String msg) {
+        if (out != null) {
+            out.println(msg);
+        }
+    }
 
-     // sending to only one client
-     public void sendMessage(String msg) {
-         out.println(msg);
-     }
+    // getting the username of this client
+    public String getUsername() {
+        return username;
+    }
 
+    // checking if a username is already being used
+    private boolean isUsernameTaken(String name) {
 
-     @Override
-     public void run() {
-         try {
+        for (ClientHandler handler : ChatServer.clientList) {
 
-             // sending messages back to this client
-             out = new PrintWriter(clientSocket.getOutputStream(), true);
+            if (name.equalsIgnoreCase(handler.getUsername())) {
+                return true;
+            }
+        }
 
-             // reading messages coming from the client
-             BufferedReader in = new BufferedReader(
-                     new InputStreamReader(clientSocket.getInputStream())
-             );
+        return false;
+    }
 
-             // first message from client should be the username
-             username = in.readLine();
-             System.out.println("[" + getTime() + "] Client " + clientId + " joined as: " + username);
+    // creating a valid and unique username
+    private String createUniqueUsername(String requestedName) {
 
-             // letting everyone know someone joined
-             broadcastToEveryone("[System] " + username + " joined the chat.");             String message;
+        String baseName = requestedName.trim();
 
-             // reading all client messages
-             while ((message = in.readLine()) != null) {
+        // remove characters reserved for our message protocol
+        baseName = baseName.replaceAll("[|:\\[\\]]", "");
 
-                 // printing to server console
-                 System.out.println("[" + getTime() + "] " + username + ": " + message);
+        if (baseName.isBlank()) {
+            baseName = "Anonymous user";
+        }
 
-                 // sending message to all users
-                 broadcastToOthers(username + ": " + message);
-             }
+        String uniqueName = baseName;
+        int number = 2;
 
-         } catch (Exception e) {
-             System.out.println("[" + getTime() + "] Client " + clientId + " (" + username + ") disconnected.");
-         } finally {
+        while (isUsernameTaken(uniqueName)) {
+            uniqueName = baseName + " (" + number + ")";
+            number++;
+        }
 
-             // remove them from the list
-             ChatServer.clientList.remove(this);
+        return uniqueName;
+    }
 
-             // tell everyone someone left
-             broadcastToEveryone("[System] " + username + " left the chat.");         }
-     }
+    @Override
+    public void run() {
 
-     // sending message to all clients
-     private void broadcastToEveryone(String msg) {
+        try {
 
-         for (ClientHandler handler : ChatServer.clientList.toArray(new ClientHandler[0])) {
+            // sending messages back to this client
+            out = new PrintWriter(
+                    clientSocket.getOutputStream(), true
+            );
 
-             try {
-                 handler.sendMessage(msg);
+            // reading messages coming from the client
+            BufferedReader in = new BufferedReader(
+                    new InputStreamReader(
+                            clientSocket.getInputStream()
+                    )
+            );
 
-                 // logging the message sent to the client
-                 System.out.println("[Sent -> Client " + handler.clientId + "] " + msg);
+            // first message from client should be the username
+            String requestedName = in.readLine();
 
-             } catch (Exception ex) {
+            // client disconnected before entering a username
+            if (requestedName == null) {
+                return;
+            }
 
-                 // if a client is not responding, remove them
-                 System.out.println("[Remove] Client " + handler.clientId + " is not responding.");
-                 ChatServer.clientList.remove(handler);
-             }
-         }
+            // register the client after username setup
+            synchronized (ChatServer.presenceLock) {
 
-         // clean broadcast log
-         System.out.println("[Broadcast] " + msg);
-     }
+                username = createUniqueUsername(requestedName);
 
-     // sending chat messages to everyone except the sender
-     private void broadcastToOthers(String msg) {
+                // inform the client of its assigned username
+                sendMessage("[NAME]" + username);
 
-         for (ClientHandler handler : ChatServer.clientList.toArray(new ClientHandler[0])) {
+                ChatServer.clientList.add(this);
+                registered = true;
 
-             if (handler != this) {
-                 try {
-                     handler.sendMessage(msg);
+                System.out.println(
+                        "[" + getTime() + "] Client "
+                                + clientId + " joined as: "
+                                + username
+                );
 
-                 } catch (Exception ex) {
-                     System.out.println("[Error] Could not send to Client " + handler.clientId);
-                 }
-             }
-         }
+                // letting everyone know someone joined
+                broadcastToEveryone(
+                        "[System] " + username + " joined the chat."
+                );
 
-         System.out.println("[Broadcast] " + msg);
-     }
- }
+                // send the updated online user list
+                broadcastOnlineUsers();
+            }
+
+            String message;
+
+            // reading all client messages
+            while ((message = in.readLine()) != null) {
+
+                // printing to server console
+                System.out.println(
+                        "[" + getTime() + "] "
+                                + username + ": " + message
+                );
+
+                // sending message to all users except sender
+                broadcastToOthers(username + ": " + message);
+            }
+
+        } catch (Exception e) {
+
+            System.out.println(
+                    "[" + getTime() + "] Client "
+                            + clientId + " (" + username
+                            + ") disconnected."
+            );
+
+        } finally {
+
+            synchronized (ChatServer.presenceLock) {
+
+                // only remove clients that successfully joined
+                if (registered) {
+
+                    ChatServer.clientList.remove(this);
+                    registered = false;
+
+                    // tell everyone someone left
+                    broadcastToEveryone(
+                            "[System] " + username + " left the chat."
+                    );
+
+                    // update the remaining online users
+                    broadcastOnlineUsers();
+                }
+            }
+
+            // close the client socket
+            try {
+                clientSocket.close();
+            } catch (Exception e) {
+                System.out.println(
+                        "[Error] Could not close Client " + clientId
+                );
+            }
+        }
+    }
+
+    // broadcasting the current online user list
+    private void broadcastOnlineUsers() {
+
+        StringJoiner users = new StringJoiner("|");
+
+        for (ClientHandler handler : ChatServer.clientList) {
+            users.add(handler.getUsername());
+        }
+
+        // send a special message containing all online usernames
+        broadcastToEveryone("[USERS]" + users.toString());
+
+        System.out.println(
+                "[Online Users] " + ChatServer.clientList.size()
+        );
+    }
+
+    // sending message to all clients
+    private void broadcastToEveryone(String msg) {
+
+        for (ClientHandler handler : ChatServer.clientList) {
+
+            try {
+
+                handler.sendMessage(msg);
+
+                System.out.println(
+                        "[Sent -> Client "
+                                + handler.clientId + "] " + msg
+                );
+
+            } catch (Exception ex) {
+
+                System.out.println(
+                        "[Error] Could not send to Client "
+                                + handler.clientId
+                );
+            }
+        }
+
+        System.out.println("[Broadcast] " + msg);
+    }
+
+    // sending chat messages to everyone except the sender
+    private void broadcastToOthers(String msg) {
+
+        for (ClientHandler handler : ChatServer.clientList) {
+
+            if (handler != this) {
+
+                try {
+
+                    handler.sendMessage(msg);
+
+                } catch (Exception ex) {
+
+                    System.out.println(
+                            "[Error] Could not send to Client "
+                                    + handler.clientId
+                    );
+                }
+            }
+        }
+
+        System.out.println("[Broadcast] " + msg);
+    }
+}

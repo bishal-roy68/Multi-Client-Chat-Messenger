@@ -41,6 +41,10 @@ public class ChatWindow extends Application {
     private Label connectionStatus;
     private VBox onlineUsersBox;
 
+    // online user management
+    private Label onlineCount;
+    private String currentUsername = "";
+
     // theme management
     private Scene viewScence;
     private Button themeToggleButton;
@@ -131,6 +135,7 @@ public class ChatWindow extends Application {
 
             String username;
                     username = newMessageDialogBox.showAndWait().orElse("Anonymous user");
+            currentUsername = username;
             out.println(username);
 
             // update the profile and connection status
@@ -139,27 +144,72 @@ public class ChatWindow extends Application {
             connectionStatus.getStyleClass().remove("status-connecting");
             connectionStatus.getStyleClass().add("status-connected");
 
-            // Listen for message from server
+
+// Listen for messages from the server
             Thread listenTheThread = new Thread(() -> {
+
                 try {
+
                     String serverMessage;
+
                     while ((serverMessage = inFromServer.readLine()) != null) {
-                        String timeNow = LocalTime.now().format(DateTimeFormatter.ofPattern("hh:mm a"));
-                        String msgWithTime = serverMessage + "  (" + timeNow + ")";
+
+                        // receive the assigned username from the server
+                        if (serverMessage.startsWith("[NAME]")) {
+
+                            String assignedName = serverMessage
+                                    .substring("[NAME]".length());
+
+                            Platform.runLater(() -> {
+                                currentUsername = assignedName;
+                                profileName.setText(assignedName);
+                            });
+
+                            continue;
+                        }
+
+                        // receive the updated online user list
+                        if (serverMessage.startsWith("[USERS]")) {
+
+                            String users = serverMessage
+                                    .substring("[USERS]".length());
+
+                            Platform.runLater(() -> updateOnlineUsers(users));
+
+                            continue;
+                        }
+
+                        // add timestamp to normal and system messages
+                        String timeNow = LocalTime.now()
+                                .format(DateTimeFormatter.ofPattern("hh:mm a"));
+
+                        String msgWithTime =
+                                serverMessage + "  (" + timeNow + ")";
 
                         // center system/delivered messages
-                        if (serverMessage.startsWith("[System]") || serverMessage.startsWith("[Delivered")) {
-                            Platform.runLater(() -> addCenterMessage(msgWithTime));
+                        if (serverMessage.startsWith("[System]")
+                                || serverMessage.startsWith("[Delivered")) {
+
+                            Platform.runLater(
+                                    () -> addCenterMessage(msgWithTime)
+                            );
+
                         } else {
+
                             // normal messages go left side
-                            Platform.runLater(() -> addTheMessage(msgWithTime, false));
+                            Platform.runLater(
+                                    () -> addTheMessage(msgWithTime, false)
+                            );
                         }
                     }
 
                 } catch (Exception ex) {
+
                     System.out.println("Disconnected...");
                 }
             });
+
+
 
 
             // after clicking send -- it will print
@@ -193,6 +243,7 @@ public class ChatWindow extends Application {
     }
 
 
+
     // creating the left sidebar
     private VBox createSidebar() {
 
@@ -211,13 +262,26 @@ public class ChatWindow extends Application {
         generalChat.setMaxWidth(Double.MAX_VALUE);
         generalChat.getStyleClass().add("active-conversation");
 
+        // online users section
         Label onlineTitle = new Label("ONLINE USERS");
         onlineTitle.getStyleClass().add("section-title");
 
-        // online users will be implemented on Day 4
+        onlineCount = new Label("0 online");
+        onlineCount.getStyleClass().add("online-count");
+
+        Region onlineSpacer = new Region();
+        HBox.setHgrow(onlineSpacer, Priority.ALWAYS);
+
+        HBox onlineHeader = new HBox(
+                5, onlineTitle, onlineSpacer, onlineCount
+        );
+
+        onlineHeader.setAlignment(Pos.CENTER_LEFT);
+
+        // dynamic online user list
         onlineUsersBox = new VBox(10);
 
-        Label placeholder = new Label("Coming soon");
+        Label placeholder = new Label("No users online");
         placeholder.getStyleClass().add("secondary-text");
         onlineUsersBox.getChildren().add(placeholder);
 
@@ -239,7 +303,7 @@ public class ChatWindow extends Application {
                 conversations,
                 generalChat,
                 new Separator(),
-                onlineTitle,
+                onlineHeader,
                 onlineUsersBox,
                 spacer,
                 new Separator(),
@@ -249,6 +313,88 @@ public class ChatWindow extends Application {
         return sidebar;
     }
 
+
+
+
+    // updating the online user list
+    private void updateOnlineUsers(String users) {
+
+        // remove the previous user list
+        onlineUsersBox.getChildren().clear();
+
+        // handle an empty user list
+        if (users.isBlank()) {
+
+            onlineCount.setText("0 online");
+
+            Label placeholder = new Label("No users online");
+            placeholder.getStyleClass().add("secondary-text");
+
+            onlineUsersBox.getChildren().add(placeholder);
+
+            return;
+        }
+
+        // separate usernames received from the server
+        String[] usernames = users.split("\\|");
+
+        // update the active user count
+        onlineCount.setText(usernames.length + " online");
+
+        // create a row for each connected user
+        for (String name : usernames) {
+
+            onlineUsersBox.getChildren().add(
+                    createOnlineUserRow(name)
+            );
+        }
+    }
+
+
+
+    // creating an individual online user row
+    private HBox createOnlineUserRow(String name) {
+
+        // create avatar using the first initial
+        String initial = name.isBlank()
+                ? "?"
+                : name.substring(0, 1).toUpperCase();
+
+        Label avatar = new Label(initial);
+        avatar.setMinSize(28, 28);
+        avatar.setMaxSize(28, 28);
+        avatar.setAlignment(Pos.CENTER);
+        avatar.getStyleClass().add("online-avatar");
+
+        // identify the current user
+        String displayName = name;
+
+        if (name.equals(currentUsername)) {
+            displayName += " (You)";
+        }
+
+        Label userName = new Label(displayName);
+        userName.getStyleClass().add("online-username");
+        userName.setMaxWidth(Double.MAX_VALUE);
+
+        HBox.setHgrow(userName, Priority.ALWAYS);
+
+        // green online status indicator
+        Region onlineIndicator = new Region();
+        onlineIndicator.setMinSize(8, 8);
+        onlineIndicator.setMaxSize(8, 8);
+        onlineIndicator.getStyleClass().add("online-indicator");
+
+        // combine all user components
+        HBox userRow = new HBox(
+                8, avatar, userName, onlineIndicator
+        );
+
+        userRow.setAlignment(Pos.CENTER_LEFT);
+        userRow.getStyleClass().add("online-user-row");
+
+        return userRow;
+    }
 
 
 
