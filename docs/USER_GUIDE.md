@@ -104,11 +104,21 @@ Navigate to the project directory:
 cd Multi-Client-Chat-Messenger
 ```
 
-To access the V2.0 development branch before the official release:
+## 3. Download the Project
+
+Open a terminal and clone the GitHub repository:
 
 ```bash
-git switch v2-development
+git clone https://github.com/bishal-roy68/Multi-Client-Chat-Messenger.git
 ```
+
+Navigate to the project directory:
+
+```bash
+cd Multi-Client-Chat-Messenger
+```
+
+All remaining commands should be executed from the project root directory.
 
 All remaining commands should be executed from the project root directory.
 
