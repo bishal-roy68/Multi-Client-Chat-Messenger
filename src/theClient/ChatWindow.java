@@ -1,38 +1,32 @@
 /**
- Final day update by Mashud
+ * Final day update by Mashud
  * Reference: used partial  code idea from textbook.
  */
 
 package theClient;
 
+
 import javafx.application.Application;
 import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.control.ScrollPane;
-
-import javafx.scene.layout.*;
+import javafx.scene.Scene;
 import javafx.scene.control.*;
+import javafx.scene.layout.*;
 import javafx.stage.Stage;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
-import java.net.Socket;
 import java.net.InetSocketAddress;
-import java.io.IOException;
+import java.net.Socket;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
-
-import javafx.scene.Scene;
-
-import javafx.scene.control.TextField;
-import javafx.scene.control.Button;
 import java.util.prefs.Preferences;
-
-import javafx.beans.binding.Bindings;
-
+import java.nio.charset.StandardCharsets;
 
 
 // class for chat Window
@@ -93,13 +87,14 @@ public class ChatWindow extends Application {
     private String currentUsername = "";
 
     // theme management
-    private Scene viewScence;
+    private Scene viewScene;
     private Button themeToggleButton;
     private boolean isDarkMode = false;
 
     // storing user preferences
     private final Preferences preferences =
             Preferences.userNodeForPackage(ChatWindow.class);
+
     @Override
     public void start(Stage theStage) {
 
@@ -156,20 +151,6 @@ public class ChatWindow extends Application {
 
         characterCountLabel.getStyleClass().add("character-count");
 
-
-// limit the maximum message length
-        inputInField.setTextFormatter(
-                new TextFormatter<String>(change -> {
-
-                    if (change.getControlNewText().length()
-                            <= MAX_MESSAGE_LENGTH) {
-
-                        return change;
-                    }
-
-                    return null;
-                })
-        );
 
 // message input area
         HBox inputArea = new HBox(10, inputInField, sendtheButton);
@@ -261,7 +242,7 @@ public class ChatWindow extends Application {
         layout.setBottom(createStatusBar());
 
         // application window
-        viewScence = new Scene(layout, 1000, 700);
+        viewScene = new Scene(layout, 1000, 700);
 
 
 // automatically adjust sidebar width when the window resizes
@@ -271,10 +252,10 @@ public class ChatWindow extends Application {
                                 MIN_SIDEBAR_WIDTH,
                                 Math.min(
                                         MAX_SIDEBAR_WIDTH,
-                                        viewScence.getWidth() * 0.23
+                                        viewScene.getWidth() * 0.23
                                 )
                         ),
-                        viewScence.widthProperty()
+                        viewScene.widthProperty()
                 )
         );
 
@@ -288,12 +269,11 @@ public class ChatWindow extends Application {
         theStage.setTitle("RoyChat | Messenger");
         theStage.setMinWidth(750);
         theStage.setMinHeight(500);
-        theStage.setScene(viewScence);
+        theStage.setScene(viewScene);
         theStage.setAlwaysOnTop(false);
         theStage.show();
 
         addDateBanner(); // date and time banner
-
 
 
 // disable messaging until connected
@@ -344,7 +324,6 @@ public class ChatWindow extends Application {
 
 // establish the server connection
         connectToServer();
-
 
 
     }
@@ -407,12 +386,15 @@ public class ChatWindow extends Application {
                 newSocket.setSoTimeout(10000);
 
                 PrintWriter newOut = new PrintWriter(
-                        newSocket.getOutputStream(), true
+                        newSocket.getOutputStream(),
+                        true,
+                        StandardCharsets.UTF_8
                 );
 
                 BufferedReader newReader = new BufferedReader(
                         new InputStreamReader(
-                                newSocket.getInputStream()
+                                newSocket.getInputStream(),
+                                StandardCharsets.UTF_8
                         )
                 );
 
@@ -643,7 +625,6 @@ public class ChatWindow extends Application {
     }
 
 
-
     // handling a lost server connection
     private void handleDisconnection(String reason) {
 
@@ -771,13 +752,12 @@ public class ChatWindow extends Application {
         // display the outgoing message
         addTheMessage("Me: " + messageFor, true);
 
-        System.out.println("Sent: " + messageFor);
+        System.out.println("[RoyChat] Message sent.");
 
         // reset the message input
         inputInField.clear();
         inputInField.requestFocus();
     }
-
 
 
     // reconnecting to the server
@@ -934,8 +914,6 @@ public class ChatWindow extends Application {
     }
 
 
-
-
     // updating the online user list
     private void updateOnlineUsers(String users) {
 
@@ -969,7 +947,6 @@ public class ChatWindow extends Application {
             );
         }
     }
-
 
 
     // creating an individual online user row
@@ -1017,7 +994,6 @@ public class ChatWindow extends Application {
     }
 
 
-
     // creating the chat header
     private HBox createChatHeader() {
 
@@ -1049,8 +1025,6 @@ public class ChatWindow extends Application {
 
         return header;
     }
-
-
 
 
     // creating the bottom status bar
@@ -1088,7 +1062,6 @@ public class ChatWindow extends Application {
     }
 
 
-
     // switching between light and dark mode
     private void toggleTheme() {
 
@@ -1118,10 +1091,10 @@ public class ChatWindow extends Application {
         }
 
         // remove the previous theme
-        viewScence.getStylesheets().clear();
+        viewScene.getStylesheets().clear();
 
         // load the selected theme
-        viewScence.getStylesheets().add(
+        viewScene.getStylesheets().add(
                 getClass().getResource(themeFile).toExternalForm()
         );
     }
@@ -1232,7 +1205,6 @@ public class ChatWindow extends Application {
     }
 
 
-
     // automatically scroll to the latest message
     private void scrollToBottom() {
 
@@ -1250,7 +1222,6 @@ public class ChatWindow extends Application {
             clearUnreadMessages();
         });
     }
-
 
 
     // preserving the current conversation reading position
@@ -1340,8 +1311,6 @@ public class ChatWindow extends Application {
 
         messageBox.getChildren().add(centerBox);
     }
-
-
 
 
     // normal message bubble (right = mine, left = others)
@@ -1447,8 +1416,6 @@ public class ChatWindow extends Application {
         }
 
     }
-
-
 
 
     // system messages - centered

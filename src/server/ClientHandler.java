@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.StringJoiner;
+import java.nio.charset.StandardCharsets;
 
 public class ClientHandler extends Thread {
 
@@ -25,6 +26,13 @@ public class ClientHandler extends Thread {
 
     // maximum time allowed for username registration
     private static final int REGISTRATION_TIMEOUT = 10000;
+
+    // server-side input limits
+    private static final int MAX_USERNAME_LENGTH = 24;
+    private static final int MAX_MESSAGE_LENGTH = 1000;
+
+    // maximum raw network line length
+    private static final int MAX_NETWORK_LINE_LENGTH = 2048;
 
     // tracks whether this client has successfully joined
     private boolean registered = false;
@@ -96,28 +104,100 @@ public class ClientHandler extends Thread {
         return false;
     }
 
-    // creating a valid and unique username
+    // truncate text without splitting a surrogate pair
+    private String truncateText(String text, int maxLength) {
+
+        if (text.length() <= maxLength) {
+            return text;
+        }
+
+        int end = maxLength;
+
+        if (Character.isHighSurrogate(text.charAt(end - 1))) {
+            end--;
+        }
+
+        return text.substring(0, end);
+    }
+
+    // create a valid and unique username
     private String createUniqueUsername(String requestedName) {
 
-        String baseName = requestedName.trim();
+        String baseName = requestedName.strip();
 
-        // remove characters reserved for our message protocol
-        baseName = baseName.replaceAll("[|:\\[\\]]", "");
+        // remove reserved protocol characters and control characters
+        baseName = baseName.replaceAll(
+                "[|:\\[\\]\\p{Cntrl}]", ""
+        ).strip();
 
         if (baseName.isBlank()) {
             baseName = "Anonymous user";
         }
 
+        // enforce the username length limit
+        baseName = truncateText(baseName, MAX_USERNAME_LENGTH);
+
         String uniqueName = baseName;
         int number = 2;
 
+        // ensure duplicate usernames remain unique
         while (isUsernameTaken(uniqueName)) {
-            uniqueName = baseName + " (" + number + ")";
+
+            String suffix = " (" + number + ")";
+
+            int availableLength =
+                    MAX_USERNAME_LENGTH - suffix.length();
+
+            uniqueName =
+                    truncateText(baseName, availableLength) + suffix;
+
             number++;
         }
 
         return uniqueName;
     }
+
+
+    // read a network line with a strict length limit
+    private String readLimitedLine(BufferedReader reader)
+            throws IOException {
+
+        StringBuilder line = new StringBuilder();
+
+        int character;
+
+        while ((character = reader.read()) != -1) {
+
+            // end of line
+            if (character == '\n') {
+
+                // support Windows-style CRLF line endings
+                int length = line.length();
+
+                if (length > 0
+                        && line.charAt(length - 1) == '\r') {
+
+                    line.deleteCharAt(length - 1);
+                }
+
+                return line.toString();
+            }
+
+            // prevent excessively large network input
+            if (line.length() >= MAX_NETWORK_LINE_LENGTH) {
+
+                throw new IOException(
+                        "Maximum network line length exceeded."
+                );
+            }
+
+            line.append((char) character);
+        }
+
+        // end of connection
+        return line.length() == 0 ? null : line.toString();
+    }
+
 
     @Override
     public void run() {
@@ -129,18 +209,21 @@ public class ClientHandler extends Thread {
 
             // sending messages back to this client
             out = new PrintWriter(
-                    clientSocket.getOutputStream(), true
+                    clientSocket.getOutputStream(),
+                    true,
+                    StandardCharsets.UTF_8
             );
 
             // reading messages coming from the client
             BufferedReader in = new BufferedReader(
                     new InputStreamReader(
-                            clientSocket.getInputStream()
+                            clientSocket.getInputStream(),
+                            StandardCharsets.UTF_8
                     )
             );
 
             // first message from client should be the username
-            String requestedName = in.readLine();
+            String requestedName = readLimitedLine(in);
 
             // client disconnected before entering a username
             if (requestedName == null) {
@@ -178,18 +261,48 @@ public class ClientHandler extends Thread {
 
             String message;
 
-            // reading all client messages
-            while ((message = in.readLine()) != null) {
 
-                // printing to server console
+// read and validate incoming messages
+            while ((message = readLimitedLine(in)) != null) {
+
+                message = message.strip();
+
+                // ignore empty messages
+                if (message.isBlank()) {
+                    continue;
+                }
+
+                // reject messages exceeding the server limit
+                if (message.length() > MAX_MESSAGE_LENGTH) {
+
+                    sendMessage(
+                            "[System] Message rejected: maximum length is "
+                                    + MAX_MESSAGE_LENGTH + " characters."
+                    );
+
+                    continue;
+                }
+
+                // reject unsupported control characters
+                if (message.matches("(?s).*\\p{Cntrl}.*")) {
+
+                    sendMessage(
+                            "[System] Message rejected: unsupported characters."
+                    );
+
+                    continue;
+                }
+
+                // log activity without exposing message contents
                 System.out.println(
-                        "[" + getTime() + "] "
-                                + username + ": " + message
+                        "[" + getTime() + "] Client "
+                                + clientId + " sent a message."
                 );
 
-                // sending message to all users except sender
+                // broadcast the validated message
                 broadcastToOthers(username + ": " + message);
             }
+
 
 
         } catch (SocketTimeoutException ex) {
@@ -237,8 +350,12 @@ public class ClientHandler extends Thread {
                 }
             }
 
-            // close the client socket
-            closeConnection();
+            // close the client socket and release its connection slot
+            try {
+                closeConnection();
+            } finally {
+                ChatServer.releaseConnectionSlot();
+            }
         }
     }
 
@@ -260,6 +377,7 @@ public class ClientHandler extends Thread {
     }
 
 
+
     // sending message to all clients
     private void broadcastToEveryone(String msg) {
 
@@ -268,11 +386,6 @@ public class ClientHandler extends Thread {
             try {
 
                 handler.sendMessage(msg);
-
-                System.out.println(
-                        "[Sent -> Client "
-                                + handler.clientId + "] " + msg
-                );
 
             } catch (IOException ex) {
 
@@ -286,9 +399,9 @@ public class ClientHandler extends Thread {
                 handler.closeConnection();
             }
         }
-
-        System.out.println("[Broadcast] " + msg);
     }
+
+
 
 
 
@@ -316,8 +429,7 @@ public class ClientHandler extends Thread {
                 }
             }
         }
-
-        System.out.println("[Broadcast] " + msg);
     }
+
 
 }
