@@ -151,9 +151,6 @@ flowchart TD
 
 ## Project Structure
 
-
-## Project Structure
-
 ```text
 Multi-Client-Chat-Messenger/
 │
