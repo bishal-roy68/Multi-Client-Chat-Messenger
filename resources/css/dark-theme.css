@@ -255,3 +255,118 @@
     -fx-opacity: 0.4;
     -fx-cursor: default;
 }
+
+
+/* New message notification button */
+
+.new-message-button {
+    -fx-background-color: #2563EB;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-background-radius: 20px;
+    -fx-padding: 9px 18px;
+    -fx-cursor: hand;
+    -fx-effect: dropshadow(
+            gaussian, rgba(0, 0, 0, 0.40), 10, 0, 0, 3
+    );
+}
+
+.new-message-button:hover {
+    -fx-background-color: #3B82F6;
+}
+
+.new-message-button:pressed {
+    -fx-background-color: #1D4ED8;
+}
+
+
+/* Modern conversation scrollbar */
+
+.chat-scroll > .scroll-bar:vertical {
+    -fx-background-color: transparent;
+    -fx-pref-width: 10px;
+    -fx-padding: 2px;
+}
+
+/* Scrollbar track */
+
+.chat-scroll > .scroll-bar:vertical .track {
+    -fx-background-color: #1E293B;
+    -fx-background-radius: 10px;
+}
+
+/* Scrollbar thumb */
+
+.chat-scroll > .scroll-bar:vertical .thumb {
+    -fx-background-color: #475569;
+    -fx-background-radius: 10px;
+}
+
+/* Scrollbar hover effect */
+
+.chat-scroll > .scroll-bar:vertical .thumb:hover {
+    -fx-background-color: #64748B;
+}
+
+.chat-scroll > .scroll-bar:vertical .thumb:pressed {
+    -fx-background-color: #94A3B8;
+}
+
+/* Remove default scrollbar arrow buttons */
+
+.chat-scroll > .scroll-bar .increment-button,
+.chat-scroll > .scroll-bar .decrement-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.chat-scroll > .scroll-bar .increment-arrow,
+.chat-scroll > .scroll-bar .decrement-arrow {
+    -fx-shape: "";
+    -fx-padding: 0;
+}
+
+/* Remove the default scrollbar corner */
+
+.chat-scroll > .corner {
+    -fx-background-color: transparent;
+}
+
+
+/* Message composer */
+
+.message-composer {
+    -fx-background-color: #1E293B;
+}
+
+/* Character counter */
+
+.character-count {
+    -fx-text-fill: #94A3B8;
+    -fx-font-size: 11px;
+}
+
+.character-count-warning {
+    -fx-text-fill: #FBBF24;
+}
+
+.character-count-limit {
+    -fx-text-fill: #F87171;
+    -fx-font-weight: bold;
+}
+
+/* Disabled Send button */
+
+.send-button:disabled {
+    -fx-opacity: 0.45;
+    -fx-cursor: default;
+}
+
+/* Message input focus */
+
+.message-input:focused {
+    -fx-border-color: #3B82F6;
+    -fx-border-radius: 8px;
+    -fx-border-width: 1px;
+}

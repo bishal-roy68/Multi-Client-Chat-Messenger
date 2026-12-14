@@ -31,6 +31,10 @@ import javafx.scene.control.TextField;
 import javafx.scene.control.Button;
 import java.util.prefs.Preferences;
 
+import javafx.beans.binding.Bindings;
+
+
+
 // class for chat Window
 public class ChatWindow extends Application {
 
@@ -38,6 +42,24 @@ public class ChatWindow extends Application {
     private TextField inputInField;
     private ScrollPane scrollPane;
     private Button sendtheButton;
+
+    // message input configuration
+    private static final int MAX_MESSAGE_LENGTH = 1000;
+    private Label characterCountLabel;
+
+    // intelligent scrolling management
+    private static final double SCROLL_THRESHOLD = 40.0;
+
+    // responsive layout configuration
+    private static final double MIN_SIDEBAR_WIDTH = 180.0;
+    private static final double MAX_SIDEBAR_WIDTH = 250.0;
+
+    private static final double MIN_BUBBLE_WIDTH = 180.0;
+    private static final double MAX_BUBBLE_WIDTH = 600.0;
+
+    // new message notification management
+    private int unreadMessageCount = 0;
+    private Button newMessageButton;
 
     // network connection management
     private volatile Socket clientSocket;
@@ -91,14 +113,64 @@ public class ChatWindow extends Application {
         scrollPane.setFitToWidth(true);
         scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scrollPane.getStyleClass().add("chat-scroll");
+        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+
+
+// button for jumping to the latest messages
+        newMessageButton = new Button("↓ Jump to latest");
+
+        newMessageButton.getStyleClass().add("new-message-button");
+
+        newMessageButton.setVisible(false);
+        newMessageButton.setManaged(false);
+
+        newMessageButton.setOnAction(e -> scrollToBottom());
+
 // message input field
         inputInField = new TextField();
         inputInField.setPromptText("Type a message...");
         inputInField.setPrefHeight(44);
         inputInField.getStyleClass().add("message-input");
+        // limit the maximum message length
+        inputInField.setTextFormatter(
+                new TextFormatter<String>(change -> {
+
+                    if (change.getControlNewText().length()
+                            <= MAX_MESSAGE_LENGTH) {
+
+                        return change;
+                    }
+
+                    return null;
+                })
+        );
+
         sendtheButton = new Button("Send");
         sendtheButton.setPrefSize(85, 44);
         sendtheButton.getStyleClass().add("send-button");
+
+        // message character counter
+        characterCountLabel = new Label(
+                "0 / " + MAX_MESSAGE_LENGTH
+        );
+
+        characterCountLabel.getStyleClass().add("character-count");
+
+
+// limit the maximum message length
+        inputInField.setTextFormatter(
+                new TextFormatter<String>(change -> {
+
+                    if (change.getControlNewText().length()
+                            <= MAX_MESSAGE_LENGTH) {
+
+                        return change;
+                    }
+
+                    return null;
+                })
+        );
+
 // message input area
         HBox inputArea = new HBox(10, inputInField, sendtheButton);
         inputArea.setPadding(new Insets(15));
@@ -116,16 +188,96 @@ public class ChatWindow extends Application {
 // chat section
         BorderPane chatSection = new BorderPane();
         chatSection.setTop(createChatHeader());
-        chatSection.setCenter(scrollPane);
-        chatSection.setBottom(inputArea);
+
+// combine the conversation area and new message button
+        StackPane conversationContainer = new StackPane();
+
+        conversationContainer.getChildren().addAll(
+                scrollPane,
+                newMessageButton
+        );
+
+// position the button at the bottom of the conversation
+        StackPane.setAlignment(
+                newMessageButton,
+                Pos.BOTTOM_CENTER
+        );
+
+        StackPane.setMargin(
+                newMessageButton,
+                new Insets(0, 0, 15, 0)
+        );
+
+        chatSection.setCenter(conversationContainer);
+
+
+// monitor manual conversation scrolling
+        scrollPane.vvalueProperty().addListener(
+                (observable, oldValue, newValue) -> {
+
+                    if (isNearBottom()) {
+
+                        clearUnreadMessages();
+
+                    } else {
+
+                        updateNewMessageButton();
+                    }
+                }
+        );
+
+// update the notification when the viewport is resized
+        scrollPane.viewportBoundsProperty().addListener(
+                (observable, oldBounds, newBounds) -> {
+
+                    updateNewMessageButton();
+                }
+        );
+
+
+        // character counter alignment
+        HBox counterRow = new HBox(characterCountLabel);
+
+        counterRow.setAlignment(Pos.CENTER_RIGHT);
+        counterRow.setPadding(new Insets(0, 15, 8, 15));
+
+// combine the input field and character counter
+        VBox messageComposer = new VBox(0);
+
+        messageComposer.getStyleClass().add("message-composer");
+
+        messageComposer.getChildren().addAll(
+                inputArea,
+                counterRow
+        );
+
+        chatSection.setBottom(messageComposer);
 
 // adding sections to the main layout
-        layout.setLeft(createSidebar());
+        VBox sidebar = createSidebar();
+        layout.setLeft(sidebar);
+
         layout.setCenter(chatSection);
         layout.setBottom(createStatusBar());
 
         // application window
         viewScence = new Scene(layout, 1000, 700);
+
+
+// automatically adjust sidebar width when the window resizes
+        sidebar.prefWidthProperty().bind(
+                Bindings.createDoubleBinding(
+                        () -> Math.max(
+                                MIN_SIDEBAR_WIDTH,
+                                Math.min(
+                                        MAX_SIDEBAR_WIDTH,
+                                        viewScence.getWidth() * 0.23
+                                )
+                        ),
+                        viewScence.widthProperty()
+                )
+        );
+
 
 // load the previously saved theme preference
         isDarkMode = preferences.getBoolean("darkMode", false);
@@ -150,6 +302,17 @@ public class ChatWindow extends Application {
 
 // connect the Send button to the new method
         sendtheButton.setOnAction(e -> sendMessage());
+
+        // monitor message input changes
+        inputInField.textProperty().addListener(
+                (observable, oldText, newText) -> {
+
+                    updateMessageInputState();
+                }
+        );
+
+// initialize the message input state
+        updateMessageInputState();
 
 // display the username dialog
         TextInputDialog newMessageDialogBox = new TextInputDialog();
@@ -397,7 +560,7 @@ public class ChatWindow extends Application {
 
 // enable messaging
                             inputInField.setDisable(false);
-                            sendtheButton.setDisable(false);
+                            updateMessageInputState();
 
                             inputInField.setPromptText("Type a message...");
 
@@ -537,25 +700,65 @@ public class ChatWindow extends Application {
     }
 
 
-    // sending an outgoing message to the server
+    // update message input controls
+    private void updateMessageInputState() {
+
+        String currentText = inputInField.getText();
+
+        int characterCount = currentText.length();
+
+        characterCountLabel.setText(
+                characterCount + " / " + MAX_MESSAGE_LENGTH
+        );
+
+        // reset character counter styling
+        characterCountLabel.getStyleClass().removeAll(
+                "character-count-warning",
+                "character-count-limit"
+        );
+
+        // update styling as the character limit approaches
+        if (characterCount >= MAX_MESSAGE_LENGTH) {
+
+            characterCountLabel.getStyleClass().add(
+                    "character-count-limit"
+            );
+
+        } else if (characterCount >= MAX_MESSAGE_LENGTH * 0.9) {
+
+            characterCountLabel.getStyleClass().add(
+                    "character-count-warning"
+            );
+        }
+
+        // disable sending when disconnected or input is empty
+        sendtheButton.setDisable(
+                !isConnected || currentText.isBlank()
+        );
+    }
+
+
+    // send a message to the server
     private void sendMessage() {
 
-        // prevent sending while disconnected
+        // validate the server connection
         if (!isConnected || out == null) {
             return;
         }
 
-        String messageFor = inputInField.getText().trim();
+        // validate the message content
+        String messageFor = inputInField.getText().strip();
 
-        // prevent empty messages
-        if (messageFor.isEmpty()) {
+        if (messageFor.isBlank()
+                || messageFor.length() > MAX_MESSAGE_LENGTH) {
+
             return;
         }
 
         // send the message to the server
         out.println(messageFor);
 
-        // check whether the socket write failed
+        // check for connection errors
         if (out.checkError()) {
 
             handleDisconnection(
@@ -570,12 +773,11 @@ public class ChatWindow extends Application {
 
         System.out.println("Sent: " + messageFor);
 
-        // clear the input field
+        // reset the message input
         inputInField.clear();
-
-        // return focus to the input field
         inputInField.requestFocus();
     }
+
 
 
     // reconnecting to the server
@@ -662,7 +864,11 @@ public class ChatWindow extends Application {
     private VBox createSidebar() {
 
         VBox sidebar = new VBox(18);
+        // responsive sidebar dimensions
+        sidebar.setMinWidth(MIN_SIDEBAR_WIDTH);
         sidebar.setPrefWidth(230);
+        sidebar.setMaxWidth(MAX_SIDEBAR_WIDTH);
+
         sidebar.setPadding(new Insets(20));
         sidebar.getStyleClass().add("sidebar");
 
@@ -921,8 +1127,196 @@ public class ChatWindow extends Application {
     }
 
 
+    // updating the new message notification button
+    private void updateNewMessageButton() {
+
+        if (newMessageButton == null) {
+            return;
+        }
+
+        if (unreadMessageCount == 1) {
+
+            newMessageButton.setText("↓ 1 new message");
+
+        } else if (unreadMessageCount > 1) {
+
+            newMessageButton.setText(
+                    "↓ " + unreadMessageCount + " new messages"
+            );
+
+        } else {
+
+            newMessageButton.setText("↓ Jump to latest");
+        }
+
+        boolean shouldShow =
+                unreadMessageCount > 0 || !isNearBottom();
+
+        newMessageButton.setVisible(shouldShow);
+        newMessageButton.setManaged(shouldShow);
+    }
+
+    // registering a new unread message
+    private void registerUnreadMessage() {
+
+        unreadMessageCount++;
+
+        updateNewMessageButton();
+    }
+
+    // clearing the unread message counter
+    private void clearUnreadMessages() {
+
+        unreadMessageCount = 0;
+
+        updateNewMessageButton();
+    }
 
 
+    // dynamically adjust message bubble width
+    private void configureResponsiveBubble(Label bubble) {
+
+        bubble.setWrapText(true);
+        bubble.setMinWidth(0);
+
+        bubble.maxWidthProperty().bind(
+                Bindings.createDoubleBinding(
+                        () -> Math.max(
+                                MIN_BUBBLE_WIDTH,
+                                Math.min(
+                                        MAX_BUBBLE_WIDTH,
+                                        (
+                                                scrollPane.getViewportBounds()
+                                                        .getWidth() - 50
+                                        ) * 0.65
+                                )
+                        ),
+                        scrollPane.viewportBoundsProperty()
+                )
+        );
+    }
+
+
+    // checking whether the user is near the bottom
+    private boolean isNearBottom() {
+
+        double contentHeight =
+                messageBox.getLayoutBounds().getHeight();
+
+        double viewportHeight =
+                scrollPane.getViewportBounds().getHeight();
+
+        double scrollableHeight =
+                Math.max(0, contentHeight - viewportHeight);
+
+        // no scrolling needed when all messages fit
+        if (scrollableHeight == 0) {
+            return true;
+        }
+
+        double scrollRange =
+                scrollPane.getVmax() - scrollPane.getVmin();
+
+        if (scrollRange <= 0) {
+            return true;
+        }
+
+        double scrollProgress =
+                (scrollPane.getVvalue() - scrollPane.getVmin())
+                        / scrollRange;
+
+        double distanceFromBottom =
+                (1.0 - scrollProgress) * scrollableHeight;
+
+        return distanceFromBottom <= SCROLL_THRESHOLD;
+    }
+
+
+
+    // automatically scroll to the latest message
+    private void scrollToBottom() {
+
+        Platform.runLater(() -> {
+
+            // update the message container layout
+            messageBox.applyCss();
+            messageBox.layout();
+            scrollPane.layout();
+
+            // move the scrollbar to the bottom
+            scrollPane.setVvalue(scrollPane.getVmax());
+
+            // clear new message notifications
+            clearUnreadMessages();
+        });
+    }
+
+
+
+    // preserving the current conversation reading position
+    private void preserveScrollPosition(double previousOffset) {
+
+        Platform.runLater(() -> {
+
+            messageBox.applyCss();
+            messageBox.layout();
+            scrollPane.layout();
+
+            double contentHeight =
+                    messageBox.getLayoutBounds().getHeight();
+
+            double viewportHeight =
+                    scrollPane.getViewportBounds().getHeight();
+
+            double scrollableHeight =
+                    Math.max(0, contentHeight - viewportHeight);
+
+            if (scrollableHeight == 0) {
+                return;
+            }
+
+            double scrollRange =
+                    scrollPane.getVmax() - scrollPane.getVmin();
+
+            double newValue = scrollPane.getVmin()
+                    + (previousOffset / scrollableHeight)
+                    * scrollRange;
+
+            scrollPane.setVvalue(
+                    Math.max(
+                            scrollPane.getVmin(),
+                            Math.min(scrollPane.getVmax(), newValue)
+                    )
+            );
+        });
+    }
+
+
+    // calculating the current vertical scroll offset
+    private double getScrollOffset() {
+
+        double contentHeight =
+                messageBox.getLayoutBounds().getHeight();
+
+        double viewportHeight =
+                scrollPane.getViewportBounds().getHeight();
+
+        double scrollableHeight =
+                Math.max(0, contentHeight - viewportHeight);
+
+        double scrollRange =
+                scrollPane.getVmax() - scrollPane.getVmin();
+
+        if (scrollRange <= 0) {
+            return 0;
+        }
+
+        double scrollProgress =
+                (scrollPane.getVvalue() - scrollPane.getVmin())
+                        / scrollRange;
+
+        return scrollProgress * scrollableHeight;
+    }
 
 
     // this makes a banner that shows the date in the middle
@@ -953,6 +1347,10 @@ public class ChatWindow extends Application {
     // normal message bubble (right = mine, left = others)
     private void addTheMessage(String enterText, boolean isMine) {
 
+        // remember the user's position before adding a message
+        boolean shouldAutoScroll = isMine || isNearBottom();
+        double previousOffset = getScrollOffset();
+
         String sender = "";
         String message = enterText;
 
@@ -978,8 +1376,7 @@ public class ChatWindow extends Application {
         Label bubble = new Label(message);
 
         // allow long messages to wrap
-        bubble.setWrapText(true);
-        bubble.setMaxWidth(380);
+        configureResponsiveBubble(bubble);
 
         Label timestamp = new Label(time);
         timestamp.getStyleClass().add("timestamp");
@@ -1030,7 +1427,25 @@ public class ChatWindow extends Application {
             );
         }
 
+
         messageBox.getChildren().add(containerForBubble);
+
+// intelligent message scrolling
+        if (shouldAutoScroll) {
+
+            scrollToBottom();
+
+        } else {
+
+            preserveScrollPosition(previousOffset);
+
+            // count incoming messages while reading older messages
+            if (!isMine) {
+
+                registerUnreadMessage();
+            }
+        }
+
     }
 
 
@@ -1039,6 +1454,10 @@ public class ChatWindow extends Application {
     // system messages - centered
     private void addCenterMessage(String text) {
 
+        // remember the current reading position
+        boolean shouldAutoScroll = isNearBottom();
+        double previousOffset = getScrollOffset();
+
         // remove the system prefix from the displayed message
         if (text.startsWith("[System]")) {
             text = text.substring("[System]".length()).trim();
@@ -1046,7 +1465,21 @@ public class ChatWindow extends Application {
 
         Label msg = new Label(text);
         msg.setWrapText(true);
-        msg.setMaxWidth(400);
+
+        msg.maxWidthProperty().bind(
+                Bindings.createDoubleBinding(
+                        () -> Math.max(
+                                0,
+                                Math.min(
+                                        500,
+                                        scrollPane.getViewportBounds()
+                                                .getWidth() * 0.85
+                                )
+                        ),
+                        scrollPane.viewportBoundsProperty()
+                )
+        );
+
         msg.getStyleClass().add("system-message");
 
         HBox box = new HBox(msg);
@@ -1054,6 +1487,16 @@ public class ChatWindow extends Application {
         box.setPadding(new Insets(5));
 
         messageBox.getChildren().add(box);
+
+// intelligent system message scrolling
+        if (shouldAutoScroll) {
+
+            scrollToBottom();
+
+        } else {
+
+            preserveScrollPosition(previousOffset);
+        }
     }
 
 
