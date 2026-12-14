@@ -158,6 +158,8 @@ flowchart TD
 Multi-Client-Chat-Messenger/
 │
 ├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── USER_GUIDE.md
 │   └── screenshots/
 │       ├── legacy/
 │       │   ├── img_11.png
@@ -193,6 +195,8 @@ Multi-Client-Chat-Messenger/
 ---
 
 ## Getting Started
+
+For complete installation instructions, application usage, connection recovery, and troubleshooting, see the [Installation and User Guide](docs/USER_GUIDE.md).
 
 ### Prerequisites
 
