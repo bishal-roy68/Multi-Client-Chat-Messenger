@@ -95,6 +95,8 @@ The project explores how real-time communication systems operate, how servers ma
 
 ## System Architecture
 
+For a detailed explanation of the application architecture, networking protocol, multithreading model, connection lifecycle, input validation, and design decisions, see the [System Architecture Documentation](docs/ARCHITECTURE.md).
+
 RoyChat follows a centralized client-server architecture.
 
 Each connected client communicates with the server through an independent TCP socket connection. The server manages active connections, validates incoming messages, maintains online user information, and broadcasts messages to other connected clients.
