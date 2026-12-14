@@ -66,7 +66,7 @@ public class ChatWindow extends Application {
     private final Object connectionLock = new Object();
 
     // server configuration
-    private static final String SERVER_HOST = "localhost";
+    private static final String SERVER_HOST = "127.0.0.1";
     private static final int SERVER_PORT = 1234;
     private static final int CONNECTION_TIMEOUT = 5000;
 

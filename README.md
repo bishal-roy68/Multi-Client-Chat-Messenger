@@ -401,7 +401,9 @@ Potential improvements for future versions include:
 
 ## Project Contributions
 
-The original application was developed collaboratively as part of an academic software development project.
+The original Version 1.0 application was developed collaboratively as part of the CIS 296 academic software development project.
+
+Version 2.0 (RoyChat) represents an independent continuation and expansion of the original project by Bishal Roy. Original contributor references and academic acknowledgments remain preserved within the source code.
 
 Original contributor references are preserved within the source code.
 
