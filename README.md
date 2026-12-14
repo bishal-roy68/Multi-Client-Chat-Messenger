@@ -152,7 +152,7 @@ flowchart TD
 ## Project Structure
 
 ```text
-Multi-Client-Chat-Messenger/
+RoyChat-Messenger/
 │
 ├── docs/
 │   ├── ARCHITECTURE.md
@@ -216,13 +216,13 @@ mvn -version
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/bishal-roy68/Multi-Client-Chat-Messenger.git
+git clone https://github.com/bishal-roy68/RoyChat-Messenger.git
 ```
 
 Navigate to the project directory:
 
 ```bash
-cd Multi-Client-Chat-Messenger
+cd RoyChat-Messenger
 ```
 
 ### 2. Build the Project

@@ -95,13 +95,13 @@ Maven automatically downloads the JavaFX dependencies defined in the project's p
 Open a terminal and clone the GitHub repository:
 
 ```bash
-git clone https://github.com/bishal-roy68/Multi-Client-Chat-Messenger.git
+git clone https://github.com/bishal-roy68/RoyChat-Messenger.git
 ```
 
 Navigate to the project directory:
 
 ```bash
-cd Multi-Client-Chat-Messenger
+cd RoyChat-Messenger
 ```
 
 ## 3. Download the Project
@@ -109,13 +109,13 @@ cd Multi-Client-Chat-Messenger
 Open a terminal and clone the GitHub repository:
 
 ```bash
-git clone https://github.com/bishal-roy68/Multi-Client-Chat-Messenger.git
+git clone https://github.com/bishal-roy68/RoyChat-Messenger.git
 ```
 
 Navigate to the project directory:
 
 ```bash
-cd Multi-Client-Chat-Messenger
+cd RoyChat-Messenger
 ```
 
 All remaining commands should be executed from the project root directory.
