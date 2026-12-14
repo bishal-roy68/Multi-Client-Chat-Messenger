@@ -1,5 +1,5 @@
 
-# RoyChat | Multi-Client Chat Messenger
+# RoyChat-Messenger
 
 ![Version](https://img.shields.io/badge/Version-2.0.0-blue)
 ![Java](https://img.shields.io/badge/Java-21-orange)
